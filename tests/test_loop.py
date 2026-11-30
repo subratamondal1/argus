@@ -111,3 +111,46 @@ async def test_loop_stops_on_cycle() -> None:
 
     assert result.stop_reason == "cycle"
     assert result.turns == 3
+
+
+def _echo_turn(text: str, *, call_id: str = "c1", cost_usd: float = 0.01) -> LLMResponse:
+    return LLMResponse(
+        content=None,
+        tool_calls=[ToolCallRequest(id=call_id, name="echo", arguments=f'{{"text": "{text}"}}')],
+        prompt_tokens=10,
+        completion_tokens=5,
+        cost_usd=cost_usd,
+    )
+
+
+async def test_loop_stops_on_two_state_oscillation() -> None:
+    # A, B, A, B, A: no call repeats back to back, but the cumulative
+    # signature count reaches the cycle limit (3) on the 5th call (2k+1, k=2).
+    llm = FakeLLM([_echo_turn("a" if i % 2 == 0 else "b") for i in range(10)])
+    loop = AgentLoop(
+        registry=_registry_with_echo(),
+        llm=llm,
+        budget=_generous_budget(max_turns=10),
+        system_prompt="sys",
+    )
+    result = await loop.run("question")
+
+    assert result.stop_reason == "cycle"
+    assert result.turns == 5
+
+
+async def test_loop_stops_on_cost_budget() -> None:
+    # Distinct arguments every turn so the cycle guard never trips; each turn
+    # costs $0.01 and the cap is $0.03, checked before every model call.
+    llm = FakeLLM([_echo_turn(f"q{i}") for i in range(10)])
+    loop = AgentLoop(
+        registry=_registry_with_echo(),
+        llm=llm,
+        budget=Budget(max_turns=10, max_tokens=10**6, max_wallclock_s=60.0, max_cost_usd=0.03),
+        system_prompt="sys",
+    )
+    result = await loop.run("question")
+
+    assert result.stop_reason == "max_cost_usd"
+    assert result.turns == 3
+    assert llm.calls == 3
