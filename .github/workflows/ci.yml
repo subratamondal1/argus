@@ -186,6 +186,9 @@ jobs:
             --from-literal=ARGUS_REDIS_URL=redis://redis.argus.svc.cluster.local:6379/0 \
             --from-literal=REDIS_PASSWORD= \
             --dry-run=client -o yaml | kubectl apply -f -
+          # Pods read the Secret only when they start. Any API pod that started before
+          # the line above still holds the manifest's placeholder DSN, so restart them.
+          kubectl -n argus rollout restart deploy/argus-api
 
       - name: API becomes healthy
         run: |
