@@ -126,8 +126,10 @@ jobs:
 
       - name: Apply manifests, test Redis, and test secret
         run: |
-          kubectl apply -f k8s/searcher-worker.yaml
-          kubectl apply -f k8s/api.yaml
+          # Use the image built above, so no pod ever tries to pull the ghcr tag.
+          for m in k8s/searcher-worker.yaml k8s/api.yaml; do
+            sed 's#ghcr.io/subratamondal1/argus:0.0.1#argus:ci#' "$m" | kubectl apply -f -
+          done
           kubectl apply -f - <<'YAML'
           apiVersion: apps/v1
           kind: Deployment
@@ -184,13 +186,16 @@ jobs:
             --from-literal=ARGUS_REDIS_URL=redis://redis.argus.svc.cluster.local:6379/0 \
             --from-literal=REDIS_PASSWORD= \
             --dry-run=client -o yaml | kubectl apply -f -
-          kubectl -n argus set image deploy/argus-api api=argus:ci
-          kubectl -n argus set image deploy/argus-searcher searcher=argus:ci
 
       - name: API becomes healthy
         run: |
           kubectl -n argus rollout status deploy/postgres --timeout=120s
           kubectl -n argus rollout status deploy/redis --timeout=120s
+          # The API is ready only once the schema (and the pgvector type) exists.
+          sed 's#ghcr.io/subratamondal1/argus:0.0.1#argus:ci#' k8s/migrate-job.yaml | kubectl apply -f -
+          kubectl -n argus wait --for=condition=complete job/argus-migrate --timeout=180s \
+            || { kubectl -n argus logs job/argus-migrate --tail=60; exit 1; }
+          kubectl -n argus logs job/argus-migrate --tail=20
           kubectl -n argus rollout status deploy/argus-api --timeout=180s
           kubectl -n argus port-forward svc/argus-api 18080:80 &
           sleep 3

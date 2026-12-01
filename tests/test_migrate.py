@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from argus.migrate import run_migrations
@@ -31,3 +33,19 @@ async def test_migrations_are_idempotent_and_create_the_schema() -> None:
         assert await connection.fetchval("SELECT to_regclass('public.chunks')") is not None
     finally:
         await connection.close()
+
+
+def test_migrations_ship_inside_the_package() -> None:
+    # The container image installs argus as a wheel and has no scripts/ tree, so
+    # the SQL must live in the package or `argus migrate` there finds nothing.
+    from argus.migrate import MIGRATIONS_DIR, _load_migrations
+
+    migrations = _load_migrations(MIGRATIONS_DIR)
+    first_version, first_sql = migrations[0]
+    assert first_version == "0001_initial"
+    assert "CREATE EXTENSION IF NOT EXISTS vector" in first_sql
+
+
+async def test_run_migrations_refuses_an_empty_directory(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match=r"no \*\.sql migrations"):
+        await run_migrations(tmp_path)

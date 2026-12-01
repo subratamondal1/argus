@@ -32,7 +32,7 @@ services:
       - argus-pgdata:/var/lib/postgresql
       # initdb runs every *.sql here in order on a fresh volume — the same
       # migrations `argus migrate` applies to a managed/k8s Postgres.
-      - ./scripts/migrations:/docker-entrypoint-initdb.d:ro
+      - ./src/argus/migrations:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U argus -d argus"]
       interval: 5s
