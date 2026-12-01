@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  A framework-free, multi-agent deep-research engine — a planner fans out parallel<br/>
+  A multi-agent deep-research engine — a planner fans out parallel<br/>
   agents over the web and your documents, and a synthesizer writes a cited answer.
 </p>
 
