@@ -2,9 +2,11 @@
 
 Local dev seeds the schema through the compose initdb hook, but a managed/k8s
 Postgres has no such hook — so `argus migrate` (or `make migrate`) applies every
-*.sql under scripts/migrations/ that has not run yet and records it in a
-schema_migrations table. Each migration runs in its own transaction and
-re-running is a no-op, so this is safe to run as a deploy step or k8s init job.
+*.sql in the argus/migrations package directory that has not run yet and records
+it in a schema_migrations table. The SQL ships inside the package, so the
+installed wheel and the container image can migrate without the source tree.
+Each migration runs in its own transaction and re-running is a no-op, so this is
+safe to run as a deploy step or as the k8s Job in k8s/migrate-job.yaml.
 """
 
 from __future__ import annotations
@@ -18,7 +20,7 @@ from argus.logging import get_logger
 
 log = get_logger(__name__)
 
-MIGRATIONS_DIR: Path = Path(__file__).resolve().parents[2] / "scripts" / "migrations"
+MIGRATIONS_DIR: Path = Path(__file__).resolve().parent / "migrations"
 
 _TRACKING_TABLE: str = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -34,7 +36,10 @@ def _load_migrations(folder: Path) -> list[tuple[str, str]]:
 
 async def run_migrations(directory: Path | None = None) -> list[str]:
     settings = get_settings()
-    migrations: list[tuple[str, str]] = _load_migrations(directory or MIGRATIONS_DIR)
+    folder: Path = directory or MIGRATIONS_DIR
+    migrations: list[tuple[str, str]] = _load_migrations(folder)
+    if not migrations:
+        raise FileNotFoundError(f"no *.sql migrations in {folder}")
     connection: asyncpg.Connection = await asyncpg.connect(settings.database_url)
     applied: list[str] = []
     try:
