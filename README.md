@@ -37,11 +37,13 @@ Argus answers a hard question the way a research team would: a **planner** break
 Built on Python 3.12 · LiteLLM · PostgreSQL + pgvector · FastAPI · Next.js — with **no agent framework** (no LangChain/LangGraph): the loop, the budget, and the failure handling are owned directly. **Local-first** — it runs at zero cost on Ollama; OpenAI and Anthropic are optional drop-ins.
 
 <p align="center">
-  <img src="docs/assets/argus-demo.gif" width="100%" alt="Argus deep-research run: a planner decomposes the question into four sub-questions, four searcher agents run in parallel, and a synthesizer writes a cited answer — streamed live." />
+  <a href="docs/assets/argus-launch.mp4">
+    <img src="docs/assets/argus-preview.gif" width="100%" alt="Argus demo: a question is asked, four researchers run in parallel, and a cited answer is written and reviewed." />
+  </a>
 </p>
 
 <p align="center">
-  <em>One <strong>Deep research</strong> run, end to end: the planner decomposes the question, four searcher agents fan out in parallel, and the synthesizer streams a cited answer — running locally on Ollama at zero cost.</em>
+  <em>Highlights from one <strong>Deep research</strong> run, recorded in the web app with gpt-5.4-mini and sped up. <a href="docs/assets/argus-launch.mp4">Watch the full 86-second video</a> (in the full video, the file window is recreated).</em>
 </p>
 
 ---
