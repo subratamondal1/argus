@@ -38,12 +38,12 @@ Built on Python 3.12 · LiteLLM · PostgreSQL + pgvector · FastAPI · Next.js �
 
 <p align="center">
   <a href="docs/assets/argus-launch.mp4">
-    <img src="docs/assets/argus-launch-poster.png" width="100%" alt="Watch the Argus demo: a question is asked, four researchers run in parallel, and a cited answer is written and reviewed." />
+    <img src="docs/assets/argus-preview.gif" width="100%" alt="Argus demo: a question is asked, four researchers run in parallel, and a cited answer is written and reviewed." />
   </a>
 </p>
 
 <p align="center">
-  <em>Watch the 86-second demo: one <strong>Deep research</strong> run and a question about an uploaded file, recorded in the web app with gpt-5.4-mini. Parts are sped up, and the file window is recreated.</em>
+  <em>Highlights from one <strong>Deep research</strong> run, recorded in the web app with gpt-5.4-mini and sped up. <a href="docs/assets/argus-launch.mp4">Watch the full 86-second video</a> (in the full video, the file window is recreated).</em>
 </p>
 
 ---
