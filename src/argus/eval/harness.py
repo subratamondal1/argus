@@ -22,7 +22,7 @@ from argus.config import get_settings
 from argus.db import close_pool
 from argus.eval.calibration import CalibrationResult, calibrate
 from argus.eval.dataset import load_calibration, load_golden, load_thresholds
-from argus.eval.judge import Verdict, judge_answer
+from argus.eval.judge import Verdict, judge_answer, judge_declined
 from argus.eval.runner import EvalReport, evaluate
 from argus.logging import get_logger
 from argus.rag.ingest import ingest_source
@@ -81,13 +81,21 @@ async def run_gate(golden_path: Path, thresholds_path: Path, report_path: Path) 
     async def _judge(question: str, answer: str, context: str) -> Verdict:
         return await judge_answer(judge_llm, question=question, answer=answer, context=context)
 
+    async def _declined(question: str, answer: str) -> bool:
+        return await judge_declined(judge_llm, question=question, answer=answer)
+
     log.info("eval_start", golden=len(golden), sources=len(_SOURCES), model=settings.model)
     try:
         for source in _SOURCES:
             log.info("eval_ingest", source=source)  # contextualize+embed is slow on a local LLM
             await ingest_source(source, corpus=_CORPUS)
         report = await evaluate(
-            golden, thresholds, retrieve=_retrieve, answer=_answer, judge=_judge
+            golden,
+            thresholds,
+            retrieve=_retrieve,
+            answer=_answer,
+            judge=_judge,
+            declined=_declined,
         )
     finally:
         await close_pool()

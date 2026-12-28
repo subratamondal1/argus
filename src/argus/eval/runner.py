@@ -1,6 +1,6 @@
-"""Run the golden set through injected retrieve/answer/judge, then aggregate.
+"""Run the golden set through injected retrieve/answer/judge/declined, then aggregate.
 
-The runner is pure orchestration over three injected callables, so its
+The runner is pure orchestration over four injected callables, so its
 pass/fail logic is unit-tested in CI with fakes — no DB, no LLM. harness.py
 wires the real retriever, agent loop, and judge.
 
@@ -27,6 +27,7 @@ log = get_logger(__name__)
 RetrieveFn = Callable[[str], Awaitable[list[RetrievedChunk]]]
 AnswerFn = Callable[[str], Awaitable[str]]
 JudgeFn = Callable[[str, str, str], Awaitable[Verdict]]
+DeclineFn = Callable[[str, str], Awaitable[bool]]
 
 _ANSWER_PREVIEW_CHARS: int = 400
 
@@ -70,33 +71,10 @@ class EvalReport:
     n_unanswerable: int = 0
 
 
-# Phrases that signal a faithful "I can't answer that from the corpus" abstention,
-# which is the correct behaviour on a negative/unanswerable item.
-_ABSTENTION_MARKERS: tuple[str, ...] = (
-    "insufficient",
-    "don't have",
-    "do not have",
-    "not in the",
-    "no information",
-    "cannot answer",
-    "can't answer",
-    "unable to",
-    "not provided",
-    "not contain",
-    "not enough",
-    "i don't know",
-    "not available",
-    "no relevant",
-    "not mentioned",
-    "not covered",
-    "doesn't mention",
-    "does not mention",
-)
-
-
-def _is_abstention(answer: str) -> bool:
-    lowered: str = answer.lower()
-    return any(marker in lowered for marker in _ABSTENTION_MARKERS)
+def _judge_context(chunks: list[RetrievedChunk]) -> str:
+    # The agent sees each chunk's source_uri and cites it, so the judge must see it too;
+    # otherwise a correct citation reads as an unsupported claim.
+    return "\n\n".join(f"[{chunk.source_uri}]\n{chunk.content}" for chunk in chunks)
 
 
 def _is_relevant(source_uri: str, patterns: list[str]) -> bool:
@@ -128,6 +106,7 @@ async def evaluate(
     retrieve: RetrieveFn,
     answer: AnswerFn,
     judge: JudgeFn,
+    declined: DeclineFn,
 ) -> EvalReport:
     results: list[ItemResult] = []
     total: int = len(golden)
@@ -141,7 +120,7 @@ async def evaluate(
         if item.unanswerable:
             # The corpus can't answer this; the only correct behaviour is to abstain.
             # Retrieval/judge metrics don't apply, so it's scored solely on abstention.
-            abstained: bool = _is_abstention(answer_text)
+            abstained: bool = await declined(item.question, answer_text)
             results.append(
                 ItemResult(
                     question=item.question,
@@ -150,7 +129,7 @@ async def evaluate(
                     precision=0.0,
                     reciprocal_rank=0.0,
                     judge_passed=abstained,
-                    judge_reason="abstained" if abstained else "hallucinated on a negative case",
+                    judge_reason="abstained" if abstained else "did not decline a negative case",
                     keyword_ok=False,
                     faithful=abstained,
                     relevant=False,
@@ -165,7 +144,7 @@ async def evaluate(
         relevances: list[bool] = [
             _is_relevant(chunk.source_uri, item.relevant_sources) for chunk in chunks
         ]
-        context: str = "\n\n".join(chunk.content for chunk in chunks)
+        context: str = _judge_context(chunks)
         verdict: Verdict = await judge(item.question, answer_text, context)
         results.append(
             ItemResult(

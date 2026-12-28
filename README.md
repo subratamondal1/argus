@@ -54,23 +54,27 @@ Built on Python 3.12 · LiteLLM · PostgreSQL + pgvector · FastAPI · Next.js �
 
 `argus eval` ingests a curated RAG corpus ([`eval/corpus/`](eval/corpus/)), runs a committed golden set ([`eval/golden.jsonl`](eval/golden.jsonl)) — **48 questions including negative/unanswerable cases** — through real retrieval and a judged agent answer, and exits non-zero when any metric falls below [`eval/thresholds.json`](eval/thresholds.json).
 
-### Latest results (`make eval`, 48-item benchmark, corpus-only)
+### Latest results (28 December 2026, 48 questions, corpus-only)
 
-| Metric (RAGAS vocabulary) | gpt-5.4-mini | qwen3.5:4b (local, $0) | qwen2.5:3b (local, $0) | threshold |
+| Metric (RAGAS vocabulary) | Claude Sonnet 5.6 | GPT-6 Luna | LFM3 1.7B | threshold |
 |---|:---:|:---:|:---:|:---:|
-| `context_recall` (hit@k) | **1.000** | 0.976 | 0.976 | ≥ 0.80 |
-| `context_precision` | 0.662 | **0.676** | 0.624 | ≥ 0.20 |
-| `mrr` | 0.948 | **0.952** | 0.952 | ≥ 0.60 |
-| `faithfulness` | 0.976 | 0.976 | **1.000** | ≥ 0.70 |
-| `answer_relevancy` | **1.000** | 0.976 | 0.690 | — |
-| `judge_pass_rate` | **0.976** | 0.643 | 0.000 | ≥ 0.70 |
-| `keyword_pass_rate` | **0.881** | 0.833 | 0.190 | ≥ 0.60 |
-| `abstention_rate` (negatives declined) | **1.000** | 0.833 | 0.000 | ≥ 0.70 |
-| **Gate** | ✅ **PASS** | ❌ FAIL (judge by 0.057) | ❌ FAIL | |
+| `context_recall` (hit@k) | 0.976 | 0.976 | 0.976 | ≥ 0.80 |
+| `context_precision` | 0.757 | 0.757 | 0.757 | ≥ 0.20 |
+| `mrr` | 0.952 | 0.952 | 0.952 | ≥ 0.60 |
+| `faithfulness` | 0.833 | **0.905** | 0.452 | ≥ 0.70 |
+| `answer_relevancy` | 1.000 | 1.000 | 1.000 | — |
+| `judge_pass_rate` | 0.810 | **0.905** | 0.452 | ≥ 0.70 |
+| `keyword_pass_rate` | **0.952** | 0.762 | 0.714 | ≥ 0.60 |
+| `abstention_rate` (negatives declined) | **1.000** | **1.000** | 0.833 | ≥ 0.70 |
+| **Gate** | **PASS** | **PASS** | **FAIL** | |
+
+All three ran through OpenRouter on one shared index, so the retrieval rows are identical. GPT-6 Luna wrote the chunk contexts, `text-embedding-3-small` made the embeddings, and GPT-6.2 Sol was the judge.
 
 **Reading the table:**
-- The hosted `gpt-5.4-mini` clears all 8 gates. The fully-local `qwen3.5:4b` ($0 stack) passes 7 of 8 — one notch of reasoning short on `judge_pass_rate`, with retrieval, faithfulness, and abstention all green.
-- `qwen2.5:3b` collapses on negatives (`abstention_rate = 0.000`): it fabricates answers for every unanswerable question. This is where smaller models fail in production RAG.
+- Claude Sonnet 5.6 and GPT-6 Luna pass every threshold. Both declined all 6 unanswerable questions.
+- LFM3 1.7B finds the same documents but gets the details wrong: fewer than half of its answers pass the judge. It declined 5 of the 6 unanswerable questions. On the sixth it reached its turn limit without answering.
+- **Scoring changed on 28 December 2026, so these numbers do not compare with earlier ones.** The judge now sees the file each excerpt came from, and refusals are read by the judge instead of matched against a list of phrases. On the same saved answers, the old scoring passed 12 of Claude Sonnet 5.6's 42 answerable questions and the new scoring passes 34. Most of the difference was correct answers rejected for naming their source file.
+- Earlier results for `gpt-5.4-mini`, `qwen3.5:4b` and `qwen2.5:3b` used the old scoring and were removed. They are in the git history.
 - Retrieval and generation signals are gated **independently**, so a retrieval regression never hides behind a good answer.
 
 ```bash
@@ -102,23 +106,21 @@ Argus implements the RAGAS vocabulary **in-repo** ([`eval/`](src/argus/eval/)) w
 The 48-item golden set (`eval/golden.jsonl`) was built to stress every failure mode:
 
 - **Positive cases** — questions with clear, corpus-grounded answers. Each has a reference answer and a set of required keywords.
-- **Negative / unanswerable cases** — questions whose answers are not in the corpus. A faithful system must decline (output a refusal or "I don't know"). Any non-refusal on a negative case is scored as `abstention_rate = 0`, the harshest possible penalty.
+- **Negative / unanswerable cases** — questions whose answers are not in the corpus. A faithful system must decline (output a refusal or "I don't know"). The judge decides whether the answer declined, in any wording. An answer that is empty, cut off or invented does not count.
 - **Near-miss cases** — questions with partial corpus support, designed to expose `context_precision` failures where the retriever returns related but not sufficient chunks.
 
 ### How the LLM judge is calibrated
 
 The judge is a prompted LLM that scores each (question, retrieved_context, answer) triple as pass/fail. Calibration works as follows:
 
-1. A human-annotated sample of 20 triples is rated pass/fail by a human.
-2. The judge is run on the same 20 triples.
-3. **Cohen's κ** is computed between human and judge labels. κ ≥ 0.80 is required before the judge is trusted as a gate. If κ falls below the floor, the judge prompt is revised and recalibrated (`make eval-calibrate`).
-4. The calibrated judge then scores the remaining benchmark items. This prevents the judge from becoming a rubber stamp — κ < 0.80 means the judge is not reliably capturing human quality signals.
+1. A small set of 8 triples ([`eval/judge_calibration.jsonl`](eval/judge_calibration.jsonl)) is labelled pass or fail.
+2. The judge is run on the same 8 triples.
+3. **Cohen's κ** is computed between those labels and the judge's. κ ≥ 0.60 is required before the judge is trusted as a gate. If κ falls below the floor, the judge prompt is revised and recalibrated (`make eval-calibrate`).
+4. The calibrated judge then scores the remaining benchmark items. This prevents the judge from becoming a rubber stamp — κ < 0.60 means the judge is not reliably capturing human quality signals.
 
-### What the `qwen2.5:3b` failure reveals
+### Running a local Qwen3 model
 
-The smallest local model scores `abstention_rate = 0.000` — it fabricates an answer for every unanswerable question in the benchmark. This is the canonical failure mode of RAG systems deployed without abstention testing: the model confidently answers questions the corpus cannot support. The benchmark's negative cases exist specifically to catch this before it reaches production.
-
-Getting `qwen3.5:4b` through the gate required disabling Qwen3's default chain-of-thought (`reasoning_effort="disable"` → Ollama `think:false`), which reduced latency from ~84s to ~2s per call, while keeping thinking enabled for structured judge output — which Ollama drops when thinking is off. This asymmetry (thinking off for answers, on for judging) is documented in [`docs/adr/`](docs/adr/).
+Running `qwen3.5:4b` through the gate required disabling Qwen3's default chain-of-thought (`reasoning_effort="disable"` → Ollama `think:false`), which reduced latency from ~84s to ~2s per call, while keeping thinking enabled for structured judge output — which Ollama drops when thinking is off. This asymmetry (thinking off for answers, on for judging) is documented in [`docs/adr/`](docs/adr/).
 
 ---
 
