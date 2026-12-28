@@ -43,7 +43,7 @@ Built on Python 3.12 · LiteLLM · PostgreSQL + pgvector · FastAPI · Next.js �
 </p>
 
 <p align="center">
-  <em>The Argus launch video, based on one real <strong>Deep research</strong> run with Claude Sonnet 5.6. <a href="docs/assets/argus-launch.mp4">Open the original, in full quality with sound</a>. App shots are recorded and sped up; other screens are redrawn.</em>
+  <em>The Argus launch video, based on one real <strong>Deep research</strong> run with Claude Sonnet 5.6. <a href="docs/assets/argus-launch.mp4">Open the original, in full quality with sound</a>.</em>
 </p>
 
 ---
