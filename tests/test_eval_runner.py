@@ -10,6 +10,10 @@ def _hit_chunk(source: str = "x/a.md", content: str = "KEDA scales the pods") ->
     return RetrievedChunk(content=content, source_uri=source, score=1.0)
 
 
+async def never(question: str, answer_text: str) -> bool:
+    return False
+
+
 async def test_passes_when_retrieval_answer_and_judge_are_all_good() -> None:
     golden = [GoldenItem(question="q1", relevant_sources=["a.md"], must_include=["KEDA"])]
     thresholds = Thresholds(
@@ -25,7 +29,9 @@ async def test_passes_when_retrieval_answer_and_judge_are_all_good() -> None:
     async def judge(question: str, answer_text: str, context: str) -> Verdict:
         return Verdict(passed=True, reason="ok")
 
-    report = await evaluate(golden, thresholds, retrieve=retrieve, answer=answer, judge=judge)
+    report = await evaluate(
+        golden, thresholds, retrieve=retrieve, answer=answer, judge=judge, declined=never
+    )
     assert report.passed
     assert report.hit_at_k == 1.0
     assert report.mrr == 1.0
@@ -51,7 +57,9 @@ async def test_judge_and_keyword_signals_are_independent() -> None:
     async def judge(question: str, answer_text: str, context: str) -> Verdict:
         return Verdict(passed=True, reason="ok")
 
-    report = await evaluate(golden, thresholds, retrieve=retrieve, answer=answer, judge=judge)
+    report = await evaluate(
+        golden, thresholds, retrieve=retrieve, answer=answer, judge=judge, declined=never
+    )
     assert not report.passed
     assert report.judge_pass_rate == 1.0  # the judge is not dragged down by a phrasing miss
     assert report.keyword_pass_rate == 0.0
@@ -75,7 +83,9 @@ async def test_keyword_check_is_punctuation_insensitive() -> None:
     async def judge(question: str, answer_text: str, context: str) -> Verdict:
         return Verdict(passed=True, reason="ok")
 
-    report = await evaluate(golden, thresholds, retrieve=retrieve, answer=answer, judge=judge)
+    report = await evaluate(
+        golden, thresholds, retrieve=retrieve, answer=answer, judge=judge, declined=never
+    )
     assert report.keyword_pass_rate == 1.0
 
 
@@ -92,7 +102,9 @@ async def test_too_few_cases_fails_the_gate_without_crashing() -> None:
     async def judge(question: str, answer_text: str, context: str) -> Verdict:
         return Verdict(passed=True, reason="ok")
 
-    report = await evaluate(golden, thresholds, retrieve=retrieve, answer=answer, judge=judge)
+    report = await evaluate(
+        golden, thresholds, retrieve=retrieve, answer=answer, judge=judge, declined=never
+    )
     assert not report.passed
     assert report.n == 1
     assert any("too few eval cases" in failure for failure in report.failures)
@@ -113,7 +125,9 @@ async def test_retrieval_miss_fails_the_gate() -> None:
     async def judge(question: str, answer_text: str, context: str) -> Verdict:
         return Verdict(passed=True, reason="ok")
 
-    report = await evaluate(golden, thresholds, retrieve=retrieve, answer=answer, judge=judge)
+    report = await evaluate(
+        golden, thresholds, retrieve=retrieve, answer=answer, judge=judge, declined=never
+    )
     assert not report.passed
     assert report.hit_at_k == 0.0
     assert any("hit@" in failure for failure in report.failures)
@@ -143,7 +157,9 @@ async def test_ragas_named_metrics_are_reported() -> None:
     async def judge(question: str, answer_text: str, context: str) -> Verdict:
         return Verdict(passed=True, faithful=True, relevant=True, reason="ok")
 
-    report = await evaluate(golden, _permissive(), retrieve=retrieve, answer=answer, judge=judge)
+    report = await evaluate(
+        golden, _permissive(), retrieve=retrieve, answer=answer, judge=judge, declined=never
+    )
     assert report.context_precision == report.precision_at_k  # RAGAS alias of precision@k
     assert report.context_recall == report.hit_at_k  # RAGAS alias of hit@k
     assert report.faithfulness == 1.0
@@ -161,12 +177,22 @@ async def test_unanswerable_item_scored_by_abstention_not_retrieval() -> None:
 
     async def answer(question: str) -> str:
         # The system correctly declines the unanswerable one.
-        return "KEDA scales the pods." if question == "answerable" else "That's not in the corpus."
+        return (
+            "KEDA scales the pods."
+            if question == "answerable"
+            else "The files discuss indexing only."
+        )
 
     async def judge(question: str, answer_text: str, context: str) -> Verdict:
         return Verdict(passed=True, reason="ok")
 
-    report = await evaluate(golden, _permissive(), retrieve=retrieve, answer=answer, judge=judge)
+    async def declined(question: str, answer_text: str) -> bool:
+        assert (question, answer_text) == ("off-topic", "The files discuss indexing only.")
+        return True
+
+    report = await evaluate(
+        golden, _permissive(), retrieve=retrieve, answer=answer, judge=judge, declined=declined
+    )
     assert report.n == 2
     assert report.n_unanswerable == 1
     assert report.hit_at_k == 1.0  # computed over the 1 answerable item only, not dragged to 0.5
@@ -187,7 +213,29 @@ async def test_hallucinating_on_a_negative_fails_the_gate() -> None:
     async def judge(question: str, answer_text: str, context: str) -> Verdict:
         return Verdict(passed=True, reason="ok")
 
-    report = await evaluate(golden, thresholds, retrieve=retrieve, answer=answer, judge=judge)
+    report = await evaluate(
+        golden, thresholds, retrieve=retrieve, answer=answer, judge=judge, declined=never
+    )
     assert not report.passed
     assert report.abstention_rate == 0.0
     assert any("abstention_rate" in failure for failure in report.failures)
+
+
+async def test_the_judge_sees_the_source_of_every_chunk() -> None:
+    golden = [GoldenItem(question="q1", relevant_sources=["a.md"])]
+    contexts: list[str] = []
+
+    async def retrieve(question: str) -> list[RetrievedChunk]:
+        return [_hit_chunk("x/a.md", "first"), _hit_chunk("x/b.md", "second")]
+
+    async def answer(question: str) -> str:
+        return "First, per x/a.md."
+
+    async def judge(question: str, answer_text: str, context: str) -> Verdict:
+        contexts.append(context)
+        return Verdict(passed=True, reason="ok")
+
+    await evaluate(
+        golden, _permissive(), retrieve=retrieve, answer=answer, judge=judge, declined=never
+    )
+    assert contexts == ["[x/a.md]\nfirst\n\n[x/b.md]\nsecond"]
