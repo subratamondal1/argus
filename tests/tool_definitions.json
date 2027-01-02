@@ -1,0 +1,90 @@
+[
+  {
+    "name": "web_search",
+    "description": "Search the web and return the top results (title, url, snippet).\n\nUse this to find current, factual information before answering. Prefer\nsearching over guessing whenever a question concerns real-world facts.",
+    "inputSchema": {
+      "properties": {
+        "query": {
+          "description": "The search query.",
+          "title": "Query",
+          "type": "string"
+        },
+        "max_results": {
+          "default": 8,
+          "description": "How many results to return.",
+          "maximum": 15,
+          "minimum": 1,
+          "title": "Max Results",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "title": "WebSearchArgs",
+      "type": "object"
+    }
+  },
+  {
+    "name": "web_fetch",
+    "description": "Fetch a web page and return its main text content.\n\nUse this after web_search to read the actual content of the most\nauthoritative result instead of trusting the short search snippet.",
+    "inputSchema": {
+      "properties": {
+        "url": {
+          "description": "The URL to fetch and read.",
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "title": "WebFetchArgs",
+      "type": "object"
+    }
+  },
+  {
+    "name": "rag_search",
+    "description": "Search the documents ingested into Argus's local corpus.\n\nUse this for questions about that ingested, internal knowledge. Prefer\nweb_search for current events and live facts; you may call both and\nreconcile. Each result carries its source_uri so you can cite it.",
+    "inputSchema": {
+      "properties": {
+        "query": {
+          "description": "What to look up in the ingested documents.",
+          "title": "Query",
+          "type": "string"
+        },
+        "top_k": {
+          "default": 5,
+          "description": "How many chunks to return.",
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Top K",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "title": "RagSearchArgs",
+      "type": "object"
+    }
+  },
+  {
+    "name": "execute_python",
+    "description": "Run a short, self-contained Python 3 snippet and return its stdout/stderr.\n\nUse this for calculation and data wrangling the model should not do in its head:\narithmetic, date math, parsing a value out of fetched text, small table transforms.\nThe snippet runs in a locked-down subprocess — no network, no filesystem outside a\nscratch directory, hard CPU/memory/time limits — so write defensive code and print\nwhat you want to keep; anything not printed is lost. The standard library only.",
+    "inputSchema": {
+      "properties": {
+        "code": {
+          "description": "A self-contained Python 3 snippet. It runs with no network, no input, a CPU and wall-clock timeout, and memory/file-size limits, in an empty temporary directory. Print results to stdout — the return value of the snippet is ignored. Only the standard library is available.",
+          "title": "Code",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "title": "ExecutePythonArgs",
+      "type": "object"
+    }
+  }
+]
