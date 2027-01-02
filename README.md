@@ -240,7 +240,24 @@ make tool-definitions   # rewrite the reviewed copy of the MCP tool definitions
 
 CI runs the hermetic suite plus a Postgres + Redis integration job and a kind + KEDA autoscaling smoke on every push. Integration tests are behind a `pytest -m integration` marker so the default suite needs no services.
 
-**Changing a tool's text.** A tool's description is its docstring, and every agent connected over MCP reads it. `tests/tool_definitions.json` holds the reviewed copy, and a test fails when the served text differs. Run `make tool-definitions` and review the diff in the pull request. This covers Argus's own tools only. Argus does not connect to other MCP servers.
+### Changing a tool's text
+
+A tool's description is its docstring, and every agent connected over MCP reads it. To see what would notice a bad edit, one harmful line was added to the `web_fetch` docstring:
+
+| Check | Noticed the edit |
+|---|---|
+| The test suite at that time (154 passed) | no |
+| Comparing tool names | no |
+| Comparing inputs | no |
+| Comparing the full definition | yes |
+
+So [`tests/tool_definitions.json`](tests/tool_definitions.json) now holds the reviewed name, description and inputs of each tool, and [`tests/test_tool_definitions.py`](tests/test_tool_definitions.py) fails when the served text differs.
+
+**Try it:** add a line to the `web_fetch` docstring in [`src/argus/tools/web_fetch.py`](src/argus/tools/web_fetch.py) and run `make test`. The test fails and names the tool.
+
+**To change a tool on purpose:** run `make tool-definitions` and review the diff in the pull request.
+
+This covers Argus's own tools only. Argus does not connect to other MCP servers. The change and its history are in [#12](https://github.com/subratamondal1/argus/pull/12).
 
 ---
 
