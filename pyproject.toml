@@ -60,6 +60,7 @@ dev = [
     "pytest-asyncio>=0.25",
     "respx>=0.22",         # httpx mocking for the search-tool test
     "pre-commit>=4.0",
+    "mcp>=1.27,<2",        # without it the MCP tests skip, and CI still passes
 ]
 
 [build-system]
