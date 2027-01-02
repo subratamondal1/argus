@@ -1,4 +1,4 @@
-.PHONY: up down status ask research eval eval-calibrate serve mcp web web-install format format-check lint typecheck test ci
+.PHONY: up down status ask research eval eval-calibrate serve mcp tool-definitions web web-install format format-check lint typecheck test ci
 
 up:
 	uv run python scripts/devstack.py up
@@ -34,6 +34,9 @@ serve:
 
 mcp:
 	uv run argus mcp
+
+tool-definitions:
+	uv run python tests/test_tool_definitions.py
 
 web-install:
 	cd frontend && bun install

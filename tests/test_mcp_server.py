@@ -28,7 +28,7 @@ def test_serialize_handles_pydantic_and_plain() -> None:
 
 async def test_mcp_protocol_lists_and_gates_tools() -> None:
     # fmt: off
-    from mcp.shared.memory import create_connected_server_and_client_session as connect  # ty: ignore[unresolved-import]
+    from mcp.shared.memory import create_connected_server_and_client_session as connect
     # fmt: on
     from argus.builders import build_registry
     from argus.mcp_server import build_mcp_server

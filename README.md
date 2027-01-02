@@ -235,9 +235,12 @@ make test        # tests only — hermetic (LLM, DB, and search are faked/marker
 make eval        # run the eval gate
 make eval-calibrate   # judge calibration (Cohen's κ)
 make mcp         # run the tool registry as an MCP server over stdio
+make tool-definitions   # rewrite the reviewed copy of the MCP tool definitions
 ```
 
 CI runs the hermetic suite plus a Postgres + Redis integration job and a kind + KEDA autoscaling smoke on every push. Integration tests are behind a `pytest -m integration` marker so the default suite needs no services.
+
+**Changing a tool's text.** A tool's description is its docstring, and every agent connected over MCP reads it. `tests/tool_definitions.json` holds the reviewed copy, and a test fails when the served text differs. Run `make tool-definitions` and review the diff in the pull request. This covers Argus's own tools only. Argus does not connect to other MCP servers.
 
 ---
 

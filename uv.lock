@@ -279,6 +279,7 @@ rerank = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "mcp" },
     { name = "pre-commit" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -322,6 +323,7 @@ provides-extras = ["parse", "rerank", "otel", "durable", "mcp"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "mcp", specifier = ">=1.27,<2" },
     { name = "pre-commit", specifier = ">=4.0" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "pytest-asyncio", specifier = ">=0.25" },
